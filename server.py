@@ -55,9 +55,9 @@ class Projector:
             if self.ready:
                 return self.state()
             device = await BleakScanner.find_device_by_filter(
-                lambda d, adv: (adv.local_name or d.name or "").startswith("ELF"), timeout=10)
+                lambda d, adv: (adv.local_name or d.name or "").startswith(("ELF", "TD5322A")), timeout=10)
             if not device:
-                raise RuntimeError("No ELF projector found. Close the phone app and check range.")
+                raise RuntimeError("No projector found. Close the phone app and check range.")
             client = BleakClient(device)
             await client.connect()
             try:

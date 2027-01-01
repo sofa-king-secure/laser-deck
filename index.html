@@ -178,13 +178,17 @@ async function connect(){
   if(dev&&dev.gatt.connected){dev.gatt.disconnect();return}
   if(!navigator.bluetooth){say('No Web Bluetooth here. Use Chrome on Android, from an https:// address.',true);return}
   try{
-    dev=await navigator.bluetooth.requestDevice({...(document.getElementById('all').checked?{acceptAllDevices:true}:{filters:[{namePrefix:'ELF'}]}),optionalServices:PROFILES.map(p=>p[0])});
-    dev.addEventListener('gattserverdisconnected',()=>{wr=null;gen++;setReady(false);say('Disconnected.')});
+    dev=await navigator.bluetooth.requestDevice({...(document.getElementById('all').checked?{acceptAllDevices:true}:{filters:[{namePrefix:'ELF'},{namePrefix:'TD5322A'}]}),optionalServices:PROFILES.map(p=>p[0])});
     say('Connecting…');
-    const gatt=await dev.gatt.connect();
-    let svc,prof;
-    for(const p of PROFILES){try{svc=await gatt.getPrimaryService(p[0]);prof=p;break}catch(e){}}
-    if(!svc)throw Error('LightElf service not found');
+    let svc,prof,why;
+    for(let t=0;t<3&&!svc;t++){
+      try{
+        const gatt=await dev.gatt.connect();
+        for(const p of PROFILES){try{svc=await gatt.getPrimaryService(p[0]);prof=p;break}catch(e){why=e}}
+      }catch(e){why=e}
+      if(!svc){if(dev.gatt.connected)dev.gatt.disconnect();await sleep(1000)}
+    }
+    if(!svc)throw Error('Could not open the LightElf service: '+why.message);
     wr=await svc.getCharacteristic(prof[1]);
     const nt=await svc.getCharacteristic(prof[2]);
     nt.addEventListener('characteristicvaluechanged',e=>{
@@ -202,6 +206,7 @@ async function connect(){
     if(!info.ok)throw Error('projector check failed');
     const id='type '+hx(info.type)+' · fw '+hx(info.version);
     if(info.type!==0||info.version>=0x30){say((dev.name||'Projector')+' '+id+': different hardware from what this was built for. Drawing disabled.',true);const d=dev;dev=null;d.gatt.disconnect();return}
+    dev.ongattserverdisconnected=()=>{wr=null;gen++;setReady(false);say('Disconnected.')};
     setReady(true);say((dev.name||'Projector')+' · '+id+(info.on?' · ON':' · off'));
   }catch(e){say(e.message,true);if(dev&&dev.gatt.connected)dev.gatt.disconnect()}
 }
