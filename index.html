@@ -40,6 +40,7 @@ textarea,input[type=text]{width:100%}
   <button id="power" disabled>Laser ON</button>
   <button id="stop" disabled>STOP</button>
 </header>
+<label id="allwrap" style="display:block;padding:6px 12px 0;font-size:13px"><input type="checkbox" id="all"> Show all Bluetooth devices</label>
 <main>
 <div id="left">
   <canvas id="preview" width="800" height="800"></canvas>
@@ -177,7 +178,7 @@ async function connect(){
   if(dev&&dev.gatt.connected){dev.gatt.disconnect();return}
   if(!navigator.bluetooth){say('No Web Bluetooth here. Use Chrome on Android, from an https:// address.',true);return}
   try{
-    dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'ELF'}],optionalServices:PROFILES.map(p=>p[0])});
+    dev=await navigator.bluetooth.requestDevice({...(document.getElementById('all').checked?{acceptAllDevices:true}:{filters:[{namePrefix:'ELF'}]}),optionalServices:PROFILES.map(p=>p[0])});
     dev.addEventListener('gattserverdisconnected',()=>{wr=null;gen++;setReady(false);say('Disconnected.')});
     say('Connecting…');
     const gatt=await dev.gatt.connect();
@@ -200,8 +201,8 @@ async function connect(){
     const info=parseReply(await reply,r);
     if(!info.ok)throw Error('projector check failed');
     const id='type '+hx(info.type)+' · fw '+hx(info.version);
-    if(info.type!==0||info.version>=0x30){say(dev.name+' '+id+': different hardware from what this was built for. Drawing disabled.',true);const d=dev;dev=null;d.gatt.disconnect();return}
-    setReady(true);say(dev.name+' · '+id+(info.on?' · ON':' · off'));
+    if(info.type!==0||info.version>=0x30){say((dev.name||'Projector')+' '+id+': different hardware from what this was built for. Drawing disabled.',true);const d=dev;dev=null;d.gatt.disconnect();return}
+    setReady(true);say((dev.name||'Projector')+' · '+id+(info.on?' · ON':' · off'));
   }catch(e){say(e.message,true);if(dev&&dev.gatt.connected)dev.gatt.disconnect()}
 }
 function stop(){
@@ -539,6 +540,7 @@ async function api(path,body){
 async function useServer(){
   if(!location.protocol.startsWith('http'))return;
   try{if(typeof (await api('status')).ready!=='boolean')return}catch(e){return} // static host: keep Web Bluetooth
+  $('#allwrap').style.display='none'; // the PC does the scanning
   const show=s=>{setReady(s.ready);say(s.ready?s.info:'Not connected. Close the Light Elf app first.')};
   connect=async()=>{try{say(ready?'Disconnecting…':'Connecting…');show(await api(ready?'disconnect':'connect',{}))}catch(e){say(e.message,true)}};
   send=async(...commands)=>{try{say('Sending…');say((await api('send',{commands})).sent?'Sent.':'Stopped.')}catch(e){say('Send failed: '+e.message,true)}};
