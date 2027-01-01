@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#000000">
+<title>Laser Deck</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:#07080c;color:#e8ecf4;font:16px/1.4 system-ui,sans-serif}
+header{position:sticky;top:0;z-index:5;background:#10131c;border-bottom:1px solid #232838;padding:8px 10px;display:flex;gap:8px;align-items:center}
+#status{flex:1;font-size:13px;color:#9aa3b8;min-width:0}
+button,select,input[type=text],textarea{font:inherit;color:inherit;background:#1b2030;border:1px solid #30374d;border-radius:10px;padding:10px 12px}
+button:disabled{opacity:.4}
+button.primary{background:#1d6cff;border-color:#1d6cff;font-weight:600}
+#stop{background:#d8232a;border-color:#d8232a;font-weight:700}
+button.on{outline:2px solid #35e0ff}
+main{max-width:1000px;margin:0 auto;padding:10px;display:grid;gap:12px}
+@media(min-width:700px){main{grid-template-columns:1fr 1fr;align-items:start}#left{position:sticky;top:70px}}
+canvas{display:block;width:100%;background:#000;border-radius:12px;border:1px solid #232838}
+#preview.drawing,#src{touch-action:none}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.row>label{flex:0 0 88px;font-size:14px;color:#9aa3b8}
+.row>input[type=range]{flex:1;min-width:120px}
+nav{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+nav button{padding:10px 0;font-size:14px}
+section{display:none}section.show{display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.tile{padding:4px;font-size:12px}.tile canvas{border:0;border-radius:6px}
+#info{font-size:13px;color:#9aa3b8;min-height:20px}
+.warn{color:#ffb020}
+textarea,input[type=text]{width:100%}
+</style>
+</head>
+<body>
+<header>
+  <button id="connect" class="primary">Connect</button>
+  <div id="status">Not connected. Close the Light Elf app first.</div>
+  <button id="power" disabled>Laser ON</button>
+  <button id="stop" disabled>STOP</button>
+</header>
+<main>
+<div id="left">
+  <canvas id="preview" width="800" height="800"></canvas>
+  <div id="info"></div>
+  <div class="row"><label>Color</label><select id="color">
+    <option value="2">Green</option><option value="1">Red</option><option value="3">Blue</option><option value="4">Yellow</option>
+    <option value="5">Cyan</option><option value="6">Purple</option><option value="7">White</option><option value="rainbow">Rainbow</option><option value="photo">From photo</option></select></div>
+  <div class="row"><label>Size</label><input id="size" type="range" min="20" max="100" value="60"></div>
+  <div class="row"><label>Max points</label><input id="budget" type="range" min="100" max="800" step="20" value="400"><span id="budgetv">400</span></div>
+  <div class="row"><button id="send" class="primary" disabled style="flex:2">Send to laser</button><button id="save" style="flex:1">★ Save</button></div>
+</div>
+<div>
+  <nav><button data-t="photo" class="on">Photo</button><button data-t="draw">Draw</button><button data-t="text">Text</button><button data-t="presets">Presets</button><button data-t="builtin">Built-in</button></nav>
+
+  <section id="photo" class="show">
+    <div class="row"><button id="pick" class="primary" style="flex:1">Choose picture</button><button id="cam" style="flex:1">Camera</button></div>
+    <input id="file" type="file" accept="image/*" hidden><input id="camfile" type="file" accept="image/*" capture="environment" hidden>
+    <canvas id="src" width="320" height="320"></canvas>
+    <div class="row"><label>Style</label><select id="mode" style="flex:1">
+      <option value="edges">Edges (photos)</option><option value="outline">Outline (logos, silhouettes)</option>
+      <option value="center">Centerline (line art)</option><option value="hatch">Outline + hatch shading</option></select></div>
+    <div class="row"><label>Detail</label><input id="detail" type="range" min="0" max="100" value="50"></div>
+    <div class="row"><label>Zoom</label><input id="zoom" type="range" min="100" max="500" value="100"></div>
+    <div class="row"><label>Invert</label><input id="invert" type="checkbox"><span style="color:#9aa3b8;font-size:13px">Drag the picture to reposition.</span></div>
+  </section>
+
+  <section id="draw">
+    <p>Draw directly on the black preview with your finger.</p>
+    <div class="row"><button id="undo">Undo</button><button id="clear">Clear</button></div>
+  </section>
+
+  <section id="text">
+    <div class="row"><textarea id="msg" rows="3">HAPPY
+NEW YEAR
+2027</textarea></div>
+    <div class="row"><button id="mk" class="primary">Preview text</button></div>
+  </section>
+
+  <section id="presets">
+    <div class="grid" id="pgrid"></div>
+    <h4>Saved</h4><div class="grid" id="sgrid"></div>
+  </section>
+
+  <section id="builtin">
+    <p>Animations stored in the projector. Tap a number to play it.</p>
+    <div class="row"><label>Family</label><select id="fam"><option value="3">Animation</option><option value="2">Line</option><option value="5">Christmas</option><option value="6">Outdoor</option></select></div>
+    <div class="row"><label>Speed</label><input id="speed" type="range" min="0" max="100" value="50"></div>
+    <div class="row"><label>Sound mode</label><input id="sound" type="checkbox"></div>
+    <div class="grid" id="bgrid" style="grid-template-columns:repeat(5,1fr)"></div>
+  </section>
+  <p style="font-size:12px;color:#6d7590">Never aim at eyes, people, pets, windows, vehicles or aircraft. Font: Hershey (A. V. Hershey, U.S. National Bureau of Standards; format by James Hurt, Cognition Inc.). Protocol based on aderusha/lightelf_laser (MIT, © 2026 LightElf Laser contributors).</p>
+</div>
+</main>
+<script>
+const FONT=["12345  1JZ", "12345  9MWRFRT RRYQZR[SZRY", "12345  6JZNFNM RVFVM", "12345 12H]SBLb RYBRb RLOZO RKUYU", "12345 27H\\PBP_ RTBT_ RYIWGTFPFMGKIKKLMMNOOUQWRXSYUYXWZT[P[MZKX", "12345 32F^[FI[ RNFPHPJOLMMKMIKIIJGLFNFPGSHVHYG[F RWTUUTWTYV[X[ZZ[X[VYTWT", "12345 35E_\\O\\N[MZMYNXPVUTXRZP[L[JZIYHWHUISJRQNRMSKSIRGPFNGMIMKNNPQUXWZY[[[\\Z\\Y", "12345  8MWRHQGRFSGSIRKQL", "12345 11KYVBTDRGPKOPOTPYR]T`Vb", "12345 11KYNBPDRGTKUPUTTYR]P`Nb", "12345  9JZRLRX RMOWU RWOMU", "12345  6E_RIR[ RIR[R", "12345  8NVSWRXQWRVSWSYQ[", "12345  3E_IR[R", "12345  6NVRVQWRXSWRV", "12345  3G][BIb", "12345 18H\\QFNGLJKOKRLWNZQ[S[VZXWYRYOXJVGSFQF", "12345  5H\\NJPISFS[", "12345 15H\\LKLJMHNGPFTFVGWHXJXLWNUQK[Y[", "12345 16H\\MFXFRNUNWOXPYSYUXXVZS[P[MZLYKW", "12345  7H\\UFKTZT RUFU[", "12345 18H\\WFMFLOMNPMSMVNXPYSYUXXVZS[P[MZLYKW", "12345 24H\\XIWGTFRFOGMJLOLTMXOZR[S[VZXXYUYTXQVOSNRNOOMQLT", "12345  6H\\YFO[ RKFYF", "12345 30H\\PFMGLILKMMONSOVPXRYTYWXYWZT[P[MZLYKWKTLRNPQOUNWMXKXIWGTFPF", "12345 24H\\XMWPURRSQSNRLPKMKLLINGQFRFUGWIXMXRWWUZR[P[MZLX", "12345 12NVROQPRQSPRO RRVQWRXSWRV", "12345 14NVROQPRQSPRO RSWRXQWRVSWSYQ[", "12345  4F^ZIJRZ[", "12345  6E_IO[O RIU[U", "12345  4F^JIZRJ[", "12345 21I[LKLJMHNGPFTFVGWHXJXLWNVORQRT RRYQZR[SZRY", "12345 56E`WNVLTKQKOLNMMPMSNUPVSVUUVS RQKOMNPNSOUPV RWKVSVUXVZV\\T]Q]O\\L[JYHWGTFQFNGLHJJILHOHRIUJWLYNZQ[T[WZYYZX RXKWSWUXV", "12345  9I[RFJ[ RRFZ[ RMTWT", "12345 24G\\KFK[ RKFTFWGXHYJYLXNWOTP RKPTPWQXRYTYWXYWZT[K[", "12345 19H]ZKYIWGUFQFOGMILKKNKSLVMXOZQ[U[WZYXZV", "12345 16G\\KFK[ RKFRFUGWIXKYNYSXVWXUZR[K[", "12345 12H[LFL[ RLFYF RLPTP RL[Y[", "12345  9HZLFL[ RLFYF RLPTP", "12345 23H]ZKYIWGUFQFOGMILKKNKSLVMXOZQ[U[WZYXZVZS RUSZS", "12345  9G]KFK[ RYFY[ RKPYP", "12345  3NVRFR[", "12345 11JZVFVVUYTZR[P[NZMYLVLT", "12345  9G\\KFK[ RYFKT RPOY[", "12345  6HYLFL[ RL[X[", "12345 12F^JFJ[ RJFR[ RZFR[ RZFZ[", "12345  9G]KFK[ RKFY[ RYFY[", "12345 22G]PFNGLIKKJNJSKVLXNZP[T[VZXXYVZSZNYKXIVGTFPF", "12345 14G\\KFK[ RKFTFWGXHYJYMXOWPTQKQ", "12345 25G]PFNGLIKKJNJSKVLXNZP[T[VZXXYVZSZNYKXIVGTFPF RSWY]", "12345 17G\\KFK[ RKFTFWGXHYJYLXNWOTPKP RRPY[", "12345 21H\\YIWGTFPFMGKIKKLMMNOOUQWRXSYUYXWZT[P[MZKX", "12345  6JZRFR[ RKFYF", "12345 11G]KFKULXNZQ[S[VZXXYUYF", "12345  6I[JFR[ RZFR[", "12345 12F^HFM[ RRFM[ RRFW[ R\\FW[", "12345  6H\\KFY[ RYFK[", "12345  7I[JFRPR[ RZFRP", "12345  9H\\YFK[ RKFYF RK[Y[", "12345 12KYOBOb RPBPb ROBVB RObVb", "12345  3KYKFY^", "12345 12KYTBTb RUBUb RNBUB RNbUb", "12345  6JZRDJR RRDZR", "12345  3I[Ib[b", "12345  8NVSKQMQORPSORNQO", "12345 18I\\XMX[ RXPVNTMQMONMPLSLUMXOZQ[T[VZXX", "12345 18H[LFL[ RLPNNPMSMUNWPXSXUWXUZS[P[NZLX", "12345 15I[XPVNTMQMONMPLSLUMXOZQ[T[VZXX", "12345 18I\\XFX[ RXPVNTMQMONMPLSLUMXOZQ[T[VZXX", "12345 18I[LSXSXQWOVNTMQMONMPLSLUMXOZQ[T[VZXX", "12345  9MYWFUFSGRJR[ ROMVM", "12345 23I\\XMX]W`VaTbQbOa RXPVNTMQMONMPLSLUMXOZQ[T[VZXX", "12345 11I\\MFM[ RMQPNRMUMWNXQX[", "12345  9NVQFRGSFREQF RRMR[", "12345 12MWRFSGTFSERF RSMS^RaPbNb", "12345  9IZMFM[ RWMMW RQSX[", "12345  3NVRFR[", "12345 19CaGMG[ RGQJNLMOMQNRQR[ RRQUNWMZM\\N]Q][", "12345 11I\\MMM[ RMQPNRMUMWNXQX[", "12345 18I\\QMONMPLSLUMXOZQ[T[VZXXYUYSXPVNTMQM", "12345 18H[LMLb RLPNNPMSMUNWPXSXUWXUZS[P[NZLX", "12345 18I\\XMXb RXPVNTMQMONMPLSLUMXOZQ[T[VZXX", "12345  9KXOMO[ ROSPPRNTMWM", "12345 18J[XPWNTMQMNNMPNRPSUTWUXWXXWZT[Q[NZMX", "12345  9MYRFRWSZU[W[ ROMVM", "12345 11I\\MMMWNZP[S[UZXW RXMX[", "12345  6JZLMR[ RXMR[", "12345 12G]JMN[ RRMN[ RRMV[ RZMV[", "12345  6J[MMX[ RXMM[", "12345 10JZLMR[ RXMR[P_NaLbKb", "12345  9J[XMM[ RMMXM RM[X[", "12345 40KYTBRCQDPFPHQJRKSMSOQQ RRCQEQGRISJTLTNSPORSTTVTXSZR[Q]Q_Ra RQSSUSWRYQZP\\P^Q`RaTb", "12345  3NVRBRb", "12345 40KYPBRCSDTFTHSJRKQMQOSQ RRCSESGRIQJPLPNQPURQTPVPXQZR[S]S_Ra RSSQUQWRYSZT\\T^S`RaPb", "12345 24F^IUISJPLONOPPTSVTXTZS[Q RISJQLPNPPQTTVUXUZT[Q[O", "12345 35JZJFJ[K[KFLFL[M[MFNFN[O[OFPFP[Q[QFRFR[S[SFTFT[U[UFVFV[W[WFXFX[Y[YFZFZ["];
+/* Protocol ported from aderusha/lightelf_laser:
+MIT License
+
+Copyright (c) 2026 LightElf Laser contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+// ---- protocol (old-format frames: device type 00, firmware 02) ----
+const hx=(v,w=2)=>{v=Math.round(v);if(v<0)v=0x8000|-v;return v.toString(16).padStart(4,'0').slice(-w).toUpperCase()};
+const pct=v=>hx(Math.max(0,Math.min(100,v))*255/100);
+const powerCmd=on=>'B0B1B2B3'+(on?'FF':'00')+'B4B5B6B7';
+function drawCmd(pts){
+  let p='00'.repeat(14)+hx(50)+'00'+hx(pts.length,4);
+  pts.forEach(([x,y,c],i)=>{
+    const low=c===0?2:(i===pts.length-1||pts[i+1][2]===0)?3:0;
+    p+=hx(x,4)+hx(y,4)+hx(c*16+low);
+  });
+  return 'F0F1F2F3'+p+'F4F5F6F7';
+}
+const pointPlayCmd=()=>'70717073'+'00'.repeat(32)+'74757677';
+function builtinCmd(family,pattern,speed,sound){
+  let p=hx(family)+'00'+hx(9)+pct(50)+pct(50)+pct(speed)+'00'+pct(50)+hx(sound?255:0)+pct(50)+'FFFFFFFF0000';
+  for(const id of [2,3,5,6]){
+    if(id!==family){p+='00'.repeat(9);continue}
+    const w=[0,0,0,0];w[(pattern-1)>>4]|=1<<((pattern-1)%16);
+    p+=hx(0x80|pattern)+w.reverse().map(v=>hx(v,4)).join('');
+  }
+  return 'C0C1C2C3'+p+'00'.repeat(44)+'C4C5C6C7';
+}
+const queryCmd=r=>'E0E1E2E3'+r.map(v=>hx(v)).join('')+'E4E5E6E7';
+const token=r=>[(((r[0]+55)>>1)-10),7+((r[1]-68)<<1),15+((r[2]+97)>>1),87+((r[3]-127)>>1)].map(v=>hx(v&255)).join('');
+function parseReply(h,r){
+  const at=(a,b)=>parseInt(h.slice(a,b),16), t=h.slice(-24,-16);
+  return {ok:t===token(r)||t==='8AC5624F', on:at(-16,-14)!==0, type:at(-14,-12), version:at(-12,-10)};
+}
+// ---- bluetooth ----
+const $=s=>document.querySelector(s);
+const PROFILES=[['0000ff00','0000ff02','0000ff01'],['0000ffe0','0000ffe1','0000ffe1']].map(p=>p.map(u=>u+'-0000-1000-8000-00805f9b34fb'));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let dev=null,wr=null,ready=false,rx='',waiter=null,gen=0,chain=Promise.resolve();
+const say=(t,warn)=>{$('#status').textContent=t;$('#status').className=warn?'warn':''};
+function setReady(v){ready=v;for(const id of ['#power','#stop','#send'])$(id).disabled=!v;$('#connect').textContent=v?'Disconnect':'Connect'}
+async function writeHex(h,g){
+  const b=Uint8Array.from(h.match(/../g),x=>parseInt(x,16));
+  for(let i=0;i<b.length;i+=20){
+    if(g!==gen||!wr)return false;
+    const c=b.slice(i,i+20);
+    if(wr.writeValueWithoutResponse)await wr.writeValueWithoutResponse(c);else await wr.writeValue(c);
+    await sleep(20);
+    if(b.length>200&&i%200===0)say('Sending '+Math.round(i/b.length*100)+'%');
+  }
+  return true;
+}
+// commands are serialized; STOP bumps gen, which drops anything queued or in flight
+function send(...cmds){
+  const g=gen;
+  chain=chain.then(async()=>{
+    for(const c of cmds){if(!await writeHex(c,g))return;await sleep(120)}
+    say('Sent.');
+  }).catch(e=>say('Send failed: '+e.message,true));
+  return chain;
+}
+async function connect(){
+  if(dev&&dev.gatt.connected){dev.gatt.disconnect();return}
+  if(!navigator.bluetooth){say('No Web Bluetooth here. Use Chrome on Android, from an https:// address.',true);return}
+  try{
+    dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'ELF'}],optionalServices:PROFILES.map(p=>p[0])});
+    dev.addEventListener('gattserverdisconnected',()=>{wr=null;gen++;setReady(false);say('Disconnected.')});
+    say('Connecting…');
+    const gatt=await dev.gatt.connect();
+    let svc,prof;
+    for(const p of PROFILES){try{svc=await gatt.getPrimaryService(p[0]);prof=p;break}catch(e){}}
+    if(!svc)throw Error('LightElf service not found');
+    wr=await svc.getCharacteristic(prof[1]);
+    const nt=await svc.getCharacteristic(prof[2]);
+    nt.addEventListener('characteristicvaluechanged',e=>{
+      rx+=[...new Uint8Array(e.target.value.buffer)].map(v=>hx(v)).join('');
+      const s=rx.lastIndexOf('E0E1E2E3');
+      if(waiter&&s>=0&&rx.endsWith('E4E5E6E7')){waiter(rx.slice(s));waiter=null}
+    });
+    await nt.startNotifications();await sleep(200);
+    const r=[0,1,2,3].map(()=>Math.random()*256|0);
+    rx='';
+    const reply=new Promise((ok,no)=>{waiter=ok;setTimeout(()=>no(Error('no reply from projector')),8000)});
+    reply.catch(()=>{});
+    await writeHex(queryCmd(r),gen);
+    const info=parseReply(await reply,r);
+    if(!info.ok)throw Error('projector check failed');
+    const id='type '+hx(info.type)+' · fw '+hx(info.version);
+    if(info.type!==0||info.version>=0x30){say(dev.name+' '+id+': different hardware from what this was built for. Drawing disabled.',true);const d=dev;dev=null;d.gatt.disconnect();return}
+    setReady(true);say(dev.name+' · '+id+(info.on?' · ON':' · off'));
+  }catch(e){say(e.message,true);if(dev&&dev.gatt.connected)dev.gatt.disconnect()}
+}
+function stop(){
+  const g=++gen;say('Stopping…');
+  chain=chain.then(async()=>{
+    for(let n=0;n<2;n++){if(!await writeHex(powerCmd(false),g))throw Error('not sent');await sleep(400)}
+    say('Laser off command sent. Check the projector.');
+  }).catch(e=>say('STOP failed, unplug the projector: '+e.message,true));
+}
+// ---- geometry: strokes are [[x,y],...] with y down ----
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+const length=s=>s.reduce((n,p,i)=>i?n+dist(p,s[i-1]):0,0);
+function simplify(s,eps){
+  if(s.length<3)return s;
+  const a=s[0],b=s[s.length-1],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy);
+  let m=0,k=0;
+  for(let i=1;i<s.length-1;i++){const d=L?Math.abs(dy*(s[i][0]-a[0])-dx*(s[i][1]-a[1]))/L:dist(s[i],a);if(d>m){m=d;k=i}}
+  return m>eps?simplify(s.slice(0,k+1),eps).slice(0,-1).concat(simplify(s.slice(k),eps)):[a,b];
+}
+// nearest-neighbour ordering cuts blanked travel
+function order(items){
+  const left=items.slice(),out=[];let pos=[0,0];
+  while(left.length){
+    let bi=0,bd=1e18,rev=false;
+    left.forEach((it,i)=>{const a=dist(pos,it.s[0]),b=dist(pos,it.s[it.s.length-1]);if(a<bd){bd=a;bi=i;rev=false}if(b<bd){bd=b;bi=i;rev=true}});
+    const it=left.splice(bi,1)[0];if(rev)it.s=it.s.slice().reverse();out.push(it);pos=it.s[it.s.length-1];
+  }
+  return out;
+}
+function toPoints(items,spacing){
+  const pts=[];
+  for(const {s,c} of items){
+    const put=(p,col)=>pts.push([Math.round(p[0]),Math.round(-p[1]),col,0]);
+    put(s[0],0);put(s[0],c);
+    for(let i=1;i<s.length;i++){
+      const a=s[i-1],b=s[i],n=Math.max(1,Math.ceil(dist(a,b)/spacing));
+      for(let k=1;k<=n;k++)put([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n],c);
+      const d=s[i+1];
+      if(d){ // dwell on sharp corners
+        const t=Math.abs(Math.atan2(d[1]-b[1],d[0]-b[0])-Math.atan2(b[1]-a[1],b[0]-a[0]));
+        if(Math.min(t,2*Math.PI-t)>0.8)put(b,c);
+      }
+    }
+    put(s[s.length-1],c);
+  }
+  return pts;
+}
+// art={strokes,colors?}: scale into +-340*size and squeeze under the point budget
+function build(art,size,budget,color){
+  const all=art.strokes.flat();
+  if(!all.length)return {pts:[],dropped:0};
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+  for(const [x,y] of all){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+  const k=680*size/100/Math.max(x1-x0,y1-y0,1e-6);
+  let items=art.strokes.map((s,i)=>({
+    s:s.map(p=>[(p[0]-(x0+x1)/2)*k,(p[1]-(y0+y1)/2)*k]),
+    c:color==='rainbow'?[1,4,2,5,3,6][i%6]:color==='photo'?(art.colors?art.colors[i]:2):+color
+  })).filter(it=>it.s.length>1);
+  const total=items.length;let eps=2,spacing=20,pts=[];
+  while(items.length){
+    pts=toPoints(order(items.map(it=>({s:simplify(it.s,eps),c:it.c}))),spacing);
+    if(pts.length<=budget)break;
+    if(spacing<60)spacing+=8;
+    else if(eps<8)eps+=1.5;
+    else if(items.length>1)items=items.slice().sort((a,b)=>length(b.s)-length(a.s)).slice(0,Math.min(items.length-1,Math.floor(items.length*.88)||1));
+    else if(eps<200)eps+=4;
+    else break;
+  }
+  return {pts:pts.slice(0,budget),dropped:total-items.length};
+}
+
+// ---- image tracing ----
+function blur(g,w,h){
+  const o=new Float32Array(g.length),t=new Float32Array(g.length),K=[1,4,6,4,1];
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let v=0;for(let i=-2;i<3;i++)v+=K[i+2]*g[y*w+Math.min(w-1,Math.max(0,x+i))];t[y*w+x]=v/16}
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let v=0;for(let i=-2;i<3;i++)v+=K[i+2]*t[Math.min(h-1,Math.max(0,y+i))*w+x];o[y*w+x]=v/16}
+  return o;
+}
+function canny(g,w,h,detail){
+  const b=blur(blur(g,w,h),w,h),mag=new Float32Array(w*h),dir=new Uint8Array(w*h),thin=new Float32Array(w*h),out=new Uint8Array(w*h);
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+    const i=y*w+x,gx=b[i-w+1]+2*b[i+1]+b[i+w+1]-b[i-w-1]-2*b[i-1]-b[i+w-1],gy=b[i+w-1]+2*b[i+w]+b[i+w+1]-b[i-w-1]-2*b[i-w]-b[i-w+1];
+    mag[i]=Math.hypot(gx,gy);dir[i]=((Math.round(Math.atan2(gy,gx)/(Math.PI/4))%4)+4)%4;
+  }
+  const off=[1,w+1,w,w-1];
+  for(let i=w+1;i<w*h-w-1;i++){const o=off[dir[i]];if(mag[i]>=mag[i-o]&&mag[i]>mag[i+o])thin[i]=mag[i]}
+  const hi=140-detail*1.2,lo=hi*.4,st=[];
+  thin.forEach((v,i)=>{if(v>=hi){out[i]=1;st.push(i)}});
+  while(st.length){const i=st.pop();for(const o of [-w-1,-w,-w+1,-1,1,w-1,w,w+1]){const j=i+o;if(!out[j]&&thin[j]>=lo){out[j]=1;st.push(j)}}}
+  return out;
+}
+function otsu(g){
+  const H=new Array(256).fill(0);for(const v of g)H[v|0]++;
+  let sum=0;H.forEach((n,i)=>sum+=n*i);
+  let wb=0,sb=0,best=0,t=128;
+  for(let i=0;i<256;i++){wb+=H[i];sb+=i*H[i];if(!wb||wb===g.length)continue;const d=sb/wb-(sum-sb)/(g.length-wb),v=wb*(g.length-wb)*d*d;if(v>best){best=v;t=i+1}}
+  return t;
+}
+function boundary(m,w,h){
+  const o=new Uint8Array(w*h);
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x;if(m[i]&&(!m[i-1]||!m[i+1]||!m[i-w]||!m[i+w]))o[i]=1}
+  return o;
+}
+function thinning(m,w,h){ // Zhang-Suen
+  let changed=true;
+  while(changed){changed=false;
+    for(const pass of [0,1]){
+      const del=[];
+      for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+        const i=y*w+x;if(!m[i])continue;
+        const p=[m[i-w],m[i-w+1],m[i+1],m[i+w+1],m[i+w],m[i+w-1],m[i-1],m[i-w-1]];
+        let B=0,A=0;for(let k=0;k<8;k++){B+=p[k];if(!p[k]&&p[(k+1)%8])A++}
+        if(B<2||B>6||A!==1)continue;
+        const [n,,e,,s,,we]=p;
+        if(pass===0?(n*e*s||e*s*we):(n*e*we||n*s*we))continue;
+        del.push(i);
+      }
+      for(const i of del)m[i]=0;if(del.length)changed=true;
+    }
+  }
+  return m;
+}
+function trace(m,w,h,min){
+  const left=m.slice(),N=[-w,-1,1,w,-w-1,-w+1,w-1,w+1],out=[];
+  const nb=i=>N.map(o=>i+o).filter(j=>left[j]);
+  const walk=i=>{const s=[];while(i!==undefined){left[i]=0;s.push([i%w,i/w|0]);i=nb(i)[0]}return s};
+  for(const endsOnly of [true,false])
+    for(let i=w;i<w*h-w;i++){
+      if(!left[i]||(endsOnly&&nb(i).length!==1))continue;
+      const s=walk(i);
+      if(s.length>2&&dist(s[0],s[s.length-1])<2)s.push(s[0]);
+      if(s.length>=min)out.push(simplify(s,1.2));
+    }
+  return out;
+}
+function hatch(mask,w,h,step){
+  const out=[];
+  for(let d=step;d<w+h;d+=step){
+    let run=null;
+    for(let x=Math.max(0,d-h+1);x<=Math.min(w-1,d);x++){
+      const y=d-x;
+      if(mask[y*w+x]){if(!run)run=[[x,y],[x,y]];else run[1]=[x,y]}
+      else if(run){if(dist(...run)>6)out.push(run);run=null}
+    }
+    if(run&&dist(...run)>6)out.push(run);
+  }
+  return out;
+}
+function nearestColor(r,g,b){
+  const max=Math.max(r,g,b),min=Math.min(r,g,b);
+  if(max<60||max-min<max*.25)return 7;
+  const on=[r,g,b].map(v=>v>min+(max-min)*.55);
+  return {'100':1,'010':2,'001':3,'110':4,'011':5,'101':6}[on.map(Number).join('')]||7;
+}
+// rgba: w*h*4 image data
+function traceImage(rgba,w,h,mode,detail,invert){
+  const g=new Float32Array(w*h);
+  for(let i=0;i<w*h;i++)g[i]=.299*rgba[4*i]+.587*rgba[4*i+1]+.114*rgba[4*i+2];
+  const t=Math.max(2,Math.min(253,otsu(g)+(detail-50)*1.2));
+  // ink = the side that differs from the border (background)
+  let border=0,n=0;for(let x=0;x<w;x++){border+=g[x]+g[(h-1)*w+x];n+=2}
+  const darkBg=border/n<t, mask=new Uint8Array(w*h);
+  for(let i=0;i<w*h;i++)mask[i]=((g[i]<t)!==darkBg)!==invert?1:0;
+  const min=Math.round(22-detail*.18);
+  let strokes;
+  if(mode==='edges')strokes=trace(canny(g,w,h,detail),w,h,min);
+  else if(mode==='center')strokes=trace(thinning(mask,w,h),w,h,min);
+  else{
+    strokes=trace(boundary(mask,w,h),w,h,min);
+    if(mode==='hatch')strokes=strokes.concat(hatch(mask,w,h,Math.round(20-detail*.12)));
+  }
+  const colors=strokes.map(s=>{
+    // strongest colour near the middle of the stroke, so edges don't read as white paper
+    const [x,y]=s[s.length>>1];let best=7,sat=40;
+    for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
+      const i=(Math.min(h-1,Math.max(0,Math.round(y)+dy))*w+Math.min(w-1,Math.max(0,Math.round(x)+dx)))*4;
+      const [r,gr,b]=[rgba[i],rgba[i+1],rgba[i+2]],s2=Math.max(r,gr,b)-Math.min(r,gr,b);
+      if(s2>sat){sat=s2;best=nearestColor(r,gr,b)}
+    }
+    return best;
+  });
+  return {strokes,colors};
+}
+
+// ---- text (Hershey) ----
+function textArt(msg){
+  const strokes=[];
+  msg.toString().split('\n').forEach((line,row)=>{
+    const gl=[...line].map(ch=>FONT[ch.charCodeAt(0)-32]).filter(Boolean).map(rec=>{
+      const v=rec.slice(8),c=k=>v.charCodeAt(k)-82,g={l:c(0),r:c(1),s:[]};let cur=[];
+      for(let i=2;i<v.length;i+=2){if(v.slice(i,i+2)===' R'){g.s.push(cur);cur=[]}else cur.push([c(i),c(i+1)])}
+      g.s.push(cur);return g;
+    });
+    let x=-gl.reduce((n,g)=>n+g.r-g.l,0)/2;
+    for(const g of gl){for(const s of g.s)if(s.length>1)strokes.push(s.map(([a,b])=>[x+a-g.l,b+row*30]));x+=g.r-g.l}
+  });
+  return {strokes};
+}
+
+// ---- presets ----
+const arc=(cx,cy,r,a0=0,a1=360,n=28)=>Array.from({length:n+1},(_,i)=>{const a=(a0+(a1-a0)*i/n)*Math.PI/180;return [cx+r*Math.cos(a),cy+r*Math.sin(a)]});
+const poly=(...v)=>v;
+const PRESETS={
+  'Test box':()=>({strokes:[poly([-1,-1],[1,-1],[1,1],[-1,1],[-1,-1])]}),
+  'Circle':()=>({strokes:[arc(0,0,1,0,360,40)]}),
+  'Heart':()=>({strokes:[Array.from({length:41},(_,i)=>{const t=i/40*2*Math.PI;return [16*Math.sin(t)**3,-(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))]})]}),
+  'Star':()=>({strokes:[Array.from({length:11},(_,i)=>{const a=(i*36-90)*Math.PI/180,r=i%2?.42:1;return [r*Math.cos(a),r*Math.sin(a)]})]}),
+  'Smiley':()=>({strokes:[arc(0,0,10),arc(-3.5,-3,1,0,360,10),arc(3.5,-3,1,0,360,10),arc(0,0,6,25,155,16)]}),
+  'Tree':()=>({strokes:[poly([0,-10],[4,-4],[2,-4],[6,2],[3,2],[8,8],[-8,8],[-3,2],[-6,2],[-2,-4],[-4,-4],[0,-10]),poly([-1.5,8],[-1.5,11],[1.5,11],[1.5,8])]}),
+  'Moon':()=>({strokes:[arc(0,0,10,60,300,30).concat(arc(5,0,8.66,270,90,20))]}),
+  'Bolt':()=>({strokes:[poly([2,-10],[-6,2],[-1,2],[-3,10],[6,-3],[1,-3],[2,-10])]}),
+  'Peace':()=>({strokes:[arc(0,0,10),poly([0,-10],[0,10]),poly([-7,7],[0,0],[7,7])]}),
+  'Cocktail':()=>({strokes:[poly([-8,-8],[8,-8],[0,1],[-8,-8]),poly([0,1],[0,9]),poly([-4,9],[4,9]),arc(7,-8,2,0,360,12)]}),
+  'Snowflake':()=>({strokes:[0,60,120,180,240,300].flatMap(d=>{const r=([x,y])=>{const a=d*Math.PI/180;return [x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)]};return [poly([0,0],[10,0]).map(r),poly([8,-3],[6,0],[8,3]).map(r)]})}),
+  'Spiral':()=>({strokes:[Array.from({length:90},(_,i)=>{const t=i/89*6*Math.PI;return [t*Math.cos(t),t*Math.sin(t)]})]}),
+  '2027':()=>textArt('2027'),
+  'Cheers':()=>textArt('CHEERS'),
+  'New Year':()=>textArt('HAPPY\nNEW YEAR')
+};
+// ---- ui ----
+let art={strokes:[]},frame=[],tab='photo',img=null,pan=[0,0],drawn=[],down=false,drag=null,timer;
+const pv=$('#preview'),src=$('#src');
+function paint(cv,pts,travel){
+  const c=cv.getContext('2d'),k=cv.width/800,col=['#333','#f33','#3f5','#36f','#ff3','#3ff','#f4f','#fff'];
+  c.clearRect(0,0,cv.width,cv.height);c.lineWidth=Math.max(1.2,3*k);c.lineCap='round';
+  for(let i=1;i<pts.length;i++){
+    const [x,y,cc]=pts[i],[px,py]=pts[i-1];
+    if(!cc&&!travel)continue;
+    c.strokeStyle=cc?col[cc]:'#222';c.beginPath();c.moveTo((px+400)*k,(400-py)*k);c.lineTo((x+400)*k,(400-y)*k);c.stroke();
+  }
+}
+const colorFor=(c,i)=>c==='rainbow'?[1,4,2,5,3,6][i%6]:c==='photo'?2:+c;
+function showDrawing(){ // no auto-fit while drawing: strokes stay where the finger put them
+  const budget=+$('#budget').value,lim=v=>Math.max(-340,Math.min(340,v));
+  const items=drawn.filter(s=>s.length>1);
+  let sp=20,pts;
+  do{pts=toPoints(items.map((s,i)=>({s:simplify(s,3).map(p=>p.map(lim)),c:colorFor($('#color').value,i)})),sp);sp+=10}while(pts.length>budget&&sp<90);
+  frame=pts.slice(0,budget);paint(pv,frame,false);
+  $('#info').textContent=frame.length+' points'+(pts.length>budget?' · over the limit, end of drawing cut off':'');
+}
+function refresh(){
+  $('#budgetv').textContent=$('#budget').value;
+  if(tab==='draw')return showDrawing();
+  const r=build(art,+$('#size').value,+$('#budget').value,$('#color').value);
+  frame=r.pts;paint(pv,frame,true);
+  $('#info').textContent=frame.length?frame.length+' points'+(r.dropped?' · dropped '+r.dropped+' small lines to fit':'')+(frame.length>500?' · expect flicker':''):'Nothing to draw yet.';
+}
+function drawSrc(){
+  const c=src.getContext('2d',{willReadFrequently:true});
+  c.fillStyle=img.bg;c.fillRect(0,0,320,320);
+  const k=320/Math.max(img.el.width,img.el.height)*$('#zoom').value/100;
+  c.drawImage(img.el,160-img.el.width*k/2+pan[0],160-img.el.height*k/2+pan[1],img.el.width*k,img.el.height*k);
+}
+function retrace(){
+  if(!img||tab!=='photo')return;
+  drawSrc();
+  art=traceImage(src.getContext('2d').getImageData(0,0,320,320).data,320,320,$('#mode').value,+$('#detail').value,$('#invert').checked);
+  refresh();
+}
+const later=()=>{clearTimeout(timer);timer=setTimeout(retrace,120)};
+async function load(f){
+  if(!f)return;
+  try{
+    const el=await createImageBitmap(f);
+    // transparent art: pick a backdrop that contrasts with it
+    const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');x.drawImage(el,0,0,64,64);
+    const d=x.getImageData(0,0,64,64).data;let n=0,l=0;
+    for(let i=0;i<d.length;i+=4)if(d[i+3]>128){n++;l+=(d[i]+d[i+1]+d[i+2])/3}
+    img={el,bg:n&&l/n>190?'#000':'#fff'};pan=[0,0];$('#zoom').value=100;retrace();
+  }catch(e){$('#info').textContent='Could not open that picture. Try a JPG or PNG.'}
+}
+$('#pick').onclick=()=>$('#file').click();$('#cam').onclick=()=>$('#camfile').click();
+$('#file').onchange=$('#camfile').onchange=e=>{load(e.target.files[0]);e.target.value=''};
+for(const id of ['#mode','#detail','#zoom','#invert'])$(id).oninput=later;
+for(const id of ['#color','#size','#budget'])$(id).oninput=refresh;
+Object.assign(src.style,{width:'320px',maxWidth:'100%',margin:'0 auto'});
+src.onpointerdown=e=>{drag=[e.clientX,e.clientY];src.setPointerCapture(e.pointerId)};
+src.onpointermove=e=>{if(!drag||!img)return;const k=320/src.clientWidth;pan[0]+=(e.clientX-drag[0])*k;pan[1]+=(e.clientY-drag[1])*k;drag=[e.clientX,e.clientY];drawSrc();later()};
+src.onpointerup=src.onpointercancel=()=>drag=null;
+// finger drawing on the preview, in projector units (y down)
+const at=e=>{const r=pv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*800-400,(e.clientY-r.top)/r.height*800-400]};
+pv.onpointerdown=e=>{if(tab!=='draw')return;down=true;pv.setPointerCapture(e.pointerId);drawn.push([at(e)])};
+pv.onpointermove=e=>{if(!down)return;const s=drawn[drawn.length-1],p=at(e);if(dist(p,s[s.length-1])>6){s.push(p);showDrawing()}};
+pv.onpointerup=pv.onpointercancel=()=>{down=false};
+$('#undo').onclick=()=>{drawn.pop();showDrawing()};$('#clear').onclick=()=>{drawn=[];showDrawing()};
+$('#mk').onclick=()=>{art=textArt($('#msg').value);refresh()};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  tab=b.dataset.t;
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('section').forEach(s=>s.classList.toggle('show',s.id===tab));
+  pv.classList.toggle('drawing',tab==='draw');
+  if(tab==='text')art=textArt($('#msg').value);
+  if(tab==='draw'||tab==='text')refresh();
+});
+function tile(grid,name,a,del){
+  const b=document.createElement('button');b.className='tile';
+  const c=document.createElement('canvas');c.width=c.height=160;
+  paint(c,build(a,90,800,a.color||'2').pts);
+  b.append(c,name);
+  b.onclick=()=>{art=a;if(a.color)$('#color').value=a.color;refresh()};
+  if(del)b.oncontextmenu=e=>{e.preventDefault();if(confirm('Delete '+name+'?'))del()};
+  grid.append(b);
+}
+const KEY='laserdeck.saved';
+const saved=()=>{try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return []}};
+function showSaved(){
+  const g=$('#sgrid');g.textContent='';
+  saved().forEach((a,i)=>tile(g,a.name,a,()=>{const s=saved();s.splice(i,1);localStorage.setItem(KEY,JSON.stringify(s));showSaved()}));
+  if(!g.children.length)g.innerHTML='<span style="grid-column:1/-1;color:#9aa3b8">Nothing yet. Long-press a saved tile to delete it.</span>';
+}
+$('#save').onclick=()=>{
+  if(!frame.length)return;
+  const strokes=[],colors=[];let cur=null;
+  for(const [x,y,c] of frame){if(!c){cur=[];strokes.push(cur);colors.push(2)}else if(cur){cur.push([x,-y]);colors[colors.length-1]=c}}
+  const name=prompt('Name this one','My art '+(saved().length+1));if(!name)return;
+  try{localStorage.setItem(KEY,JSON.stringify(saved().concat({name,strokes,colors,color:'photo'})));showSaved();$('#info').textContent='Saved under Presets.'}
+  catch(e){$('#info').textContent='Could not save on this browser.'}
+};
+for(const [n,a] of Object.entries(PRESETS))tile($('#pgrid'),n,a());
+showSaved();
+for(let i=1;i<=50;i++){
+  const b=document.createElement('button');b.textContent=i;
+  b.onclick=()=>{if(!ready){say('Connect first.',true);return}send(powerCmd(true),pointPlayCmd(),builtinCmd(+$('#fam').value,i,+$('#speed').value,$('#sound').checked))};
+  $('#bgrid').append(b);
+}
+$('#connect').onclick=connect;$('#stop').onclick=stop;
+$('#power').onclick=()=>send(powerCmd(true));
+$('#send').onclick=()=>{if(frame.length)send(powerCmd(true),drawCmd(frame))};
+refresh();
+// ---- server mode: when server.py serves this page, the PC does the Bluetooth ----
+async function api(path,body){
+  const r=await fetch('/api/'+path,body===undefined?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json','X-Laser-Deck':'1'},body:JSON.stringify(body)});
+  const j=await r.json();if(!r.ok)throw Error(j.error||r.status);return j;
+}
+async function useServer(){
+  if(!location.protocol.startsWith('http'))return;
+  try{if(typeof (await api('status')).ready!=='boolean')return}catch(e){return} // static host: keep Web Bluetooth
+  const show=s=>{setReady(s.ready);say(s.ready?s.info:'Not connected. Close the Light Elf app first.')};
+  connect=async()=>{try{say(ready?'Disconnecting…':'Connecting…');show(await api(ready?'disconnect':'connect',{}))}catch(e){say(e.message,true)}};
+  send=async(...commands)=>{try{say('Sending…');say((await api('send',{commands})).sent?'Sent.':'Stopped.')}catch(e){say('Send failed: '+e.message,true)}};
+  stop=async()=>{try{say('Stopping…');await api('stop',{});say('Laser off command sent. Check the projector.')}catch(e){say('STOP failed, unplug the projector: '+e.message,true)}};
+  $('#connect').onclick=connect;$('#stop').onclick=stop;
+  const sync=async()=>{try{const s=await api('status');if(s.ready!==ready)show(s)}catch(e){setReady(false);say('Lost the server on your PC.',true)}};
+  show(await api('status'));setInterval(sync,4000);
+}
+useServer();
+</script>
+</body>
+</html>
