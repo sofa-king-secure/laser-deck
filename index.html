@@ -178,9 +178,10 @@ async function connect(){
   if(dev&&dev.gatt.connected){dev.gatt.disconnect();return}
   if(!navigator.bluetooth){say('No Web Bluetooth here. Use Chrome on Android, from an https:// address.',true);return}
   try{
+    if(dev)dev.ongattserverdisconnected=null; // keep an old handler from hiding this attempt's error
     dev=await navigator.bluetooth.requestDevice({...(document.getElementById('all').checked?{acceptAllDevices:true}:{filters:[{namePrefix:'ELF'},{namePrefix:'TD5322A'}]}),optionalServices:PROFILES.map(p=>p[0])});
     say('Connecting…');
-    let svc,prof,why;
+    let svc,prof,why,got=0;
     for(let t=0;t<3&&!svc;t++){
       try{
         const gatt=await dev.gatt.connect();
@@ -192,17 +193,24 @@ async function connect(){
     wr=await svc.getCharacteristic(prof[1]);
     const nt=await svc.getCharacteristic(prof[2]);
     nt.addEventListener('characteristicvaluechanged',e=>{
+      got+=e.target.value.byteLength;
       rx+=[...new Uint8Array(e.target.value.buffer)].map(v=>hx(v)).join('');
       const s=rx.lastIndexOf('E0E1E2E3');
       if(waiter&&s>=0&&rx.endsWith('E4E5E6E7')){waiter(rx.slice(s));waiter=null}
     });
-    await nt.startNotifications();await sleep(200);
+    try{await nt.stopNotifications()}catch(e){} // force a fresh subscription on reconnect
+    await nt.startNotifications();await sleep(300);
     const r=[0,1,2,3].map(()=>Math.random()*256|0);
-    rx='';
-    const reply=new Promise((ok,no)=>{waiter=ok;setTimeout(()=>no(Error('no reply from projector')),8000)});
-    reply.catch(()=>{});
-    await writeHex(queryCmd(r),gen);
-    const info=parseReply(await reply,r);
+    let frame=null;
+    for(let t=1;t<=3&&!frame&&dev.gatt.connected;t++){
+      if(t>1)say('No reply yet, asking again ('+t+' of 3)…');
+      rx='';
+      const reply=new Promise(ok=>{waiter=ok;setTimeout(()=>ok(null),5000)});
+      await writeHex(queryCmd(r),gen);
+      frame=await reply;
+    }
+    if(!frame)throw Error('no reply from projector ('+got+' bytes received'+(dev.gatt.connected?'':', link dropped')+')');
+    const info=parseReply(frame,r);
     if(!info.ok)throw Error('projector check failed');
     const id='type '+hx(info.type)+' · fw '+hx(info.version);
     if(info.type!==0||info.version>=0x30){say((dev.name||'Projector')+' '+id+': different hardware from what this was built for. Drawing disabled.',true);const d=dev;dev=null;d.gatt.disconnect();return}
